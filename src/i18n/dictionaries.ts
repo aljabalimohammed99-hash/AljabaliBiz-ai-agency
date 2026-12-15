@@ -297,6 +297,15 @@ export const ar = {
   "error.title": "خطأ غير متوقع",
   "error.desc": "حدث خطأ أثناء عرض هذه الصفحة.",
   "error.reload": "إعادة تحميل",
+  "clients.syncSheets": "⇪ مزامنة Sheets",
+  "clients.synced": "تمت مزامنة {n} صفاً إلى الجدول",
+  "clients.syncNoConfig": "أضف مفتاح الحساب الخدمي و Sheet ID من الإعدادات أولاً",
+  "clients.syncFailed": "فشلت المزامنة",
+  "clients.detail": "تفاصيل العميل",
+  "clients.linkedTasks": "المهام المرتبطة",
+  "clients.linkedApprovals": "الرسائل المرتبطة",
+  "clients.noLinked": "لا عناصر مرتبطة بعد",
+  "clients.notesLabel": "ملاحظات",
 } as const;
 
 export type DictKey = keyof typeof ar;
@@ -586,6 +595,15 @@ export const en: Record<DictKey, string> = {
   "error.title": "Unexpected error",
   "error.desc": "Something went wrong while rendering this page.",
   "error.reload": "Reload",
+  "clients.syncSheets": "Sync to Sheets",
+  "clients.synced": "Synced {n} rows to the sheet",
+  "clients.syncNoConfig": "Add the service account key and Sheet ID in Settings first",
+  "clients.syncFailed": "Sync failed",
+  "clients.detail": "Client details",
+  "clients.linkedTasks": "Linked tasks",
+  "clients.linkedApprovals": "Linked messages",
+  "clients.noLinked": "No linked items yet",
+  "clients.notesLabel": "Notes",
 };
 
 /** أسماء الدول (22 دولة عربية) */

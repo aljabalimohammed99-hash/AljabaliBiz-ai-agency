@@ -43,3 +43,11 @@ next-env.d.ts
 
 # local database
 /data
+
+# expo (mobile app)
+mobile/node_modules/
+mobile/.expo/
+mobile/.android/
+mobile/ios/
+mobile/android/
+mobile/dist/

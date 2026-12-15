@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>بدون اتصال · Offline — AljabaliBiz</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+        background: #f8fafc;
+        color: #0f172a;
+        text-align: center;
+        padding: 24px;
+      }
+      .card { max-width: 420px; }
+      img { width: 96px; height: 96px; border-radius: 22px; }
+      h1 { font-size: 22px; margin: 18px 0 6px; }
+      p { color: #475569; line-height: 1.7; margin: 0 0 6px; }
+      .btn {
+        display: inline-block; margin-top: 18px; padding: 12px 28px;
+        background: #0f172a; color: #fff; border-radius: 12px;
+        text-decoration: none; font-weight: 600; border: 0; cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <img src="/icon-192.png" alt="AljabaliBiz" />
+      <h1>أنت غير متصل بالإنترنت</h1>
+      <p>تحتاج اتصالاً بالشبكة لعرض هذه الصفحة. جرّب مجدداً عند عودة الاتصال.</p>
+      <p dir="ltr" style="direction: ltr">You are offline. Check your connection and try again.</p>
+      <button class="btn" onclick="location.reload()">إعادة المحاولة · Retry</button>
+    </div>
+  </body>
+</html>

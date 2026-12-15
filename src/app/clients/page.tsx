@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Download,
+  Info,
   Pencil,
   Plus,
   Search,
@@ -59,6 +60,13 @@ export default function ClientsPage() {
   const [saving, setSaving] = useState(false);
   const [confirmDel, setConfirmDel] = useState<Client | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [detail, setDetail] = useState<{
+    client: Client;
+    tasks: { id: number; title: string; status: string }[];
+    approvals: { id: number; subject: string | null; status: string; channel: string }[];
+  } | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -145,6 +153,39 @@ export default function ClientsPage() {
     }
   }
 
+  async function openDetail(id: number) {
+    setDetailLoading(true);
+    setDetail({ client: {} as Client, tasks: [], approvals: [] });
+    try {
+      const d = await api<{
+        client: Client;
+        tasks: { id: number; title: string; status: string }[];
+        approvals: { id: number; subject: string | null; status: string; channel: string }[];
+      }>(`/api/clients/${id}`);
+      setDetail(d);
+    } catch (e) {
+      toast(String(e), "err");
+      setDetail(null);
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function syncSheets() {
+    setSyncing(true);
+    try {
+      const res = await api<{ synced: number; already: number }>("/api/clients/sync-sheets", {
+        method: "POST",
+      });
+      toast(t("clients.synced", { n: res.synced }));
+    } catch (e) {
+      const msg = String(e);
+      toast(msg.includes("NO_SHEET_CONFIG") ? t("clients.syncNoConfig") : msg, "err");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   async function remove() {
     if (!confirmDel) return;
     try {
@@ -201,6 +242,10 @@ export default function ClientsPage() {
         subtitle={t("clients.subtitle")}
         actions={
           <>
+            <Button variant="secondary" onClick={syncSheets} disabled={syncing}>
+              {syncing ? <Spinner size={15} /> : <span>⇪</span>}
+              {t("clients.syncSheets")}
+            </Button>
             <Button variant="secondary" onClick={exportExcel} disabled={exporting}>
               {exporting ? <Spinner size={15} /> : <Download size={16} />}
               {t("common.export")}
@@ -274,17 +319,24 @@ export default function ClientsPage() {
               {filtered.map((c) => (
                 <tr key={c.id} className="table-row-hover border-b border-slate-100 last:border-0">
                   <td className="px-4 py-3">
-                    <div className="flex items-center gap-2.5">
+                    <button
+                      onClick={() => openDetail(c.id)}
+                      className="flex cursor-pointer items-center gap-2.5 text-start"
+                      title={t("clients.detail")}
+                    >
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-extrabold text-indigo-600">
                         {c.name.slice(0, 1)}
                       </span>
-                      <div className="min-w-0">
-                        <p className="truncate font-bold text-slate-800">{c.name}</p>
-                        <p className="truncate text-xs text-slate-400">
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-1 truncate font-bold text-slate-800 hover:text-indigo-700">
+                          {c.name}
+                          <Info size={12} className="shrink-0 text-slate-300" />
+                        </span>
+                        <span className="block truncate text-xs text-slate-400">
                           {c.company || c.email || "—"}
-                        </p>
-                      </div>
-                    </div>
+                        </span>
+                      </span>
+                    </button>
                   </td>
                   <td className="px-4 py-3 text-slate-600">{countryName(c.country)}</td>
                   <td className="px-4 py-3 text-slate-600">{c.category || "—"}</td>
@@ -464,6 +516,149 @@ export default function ClientsPage() {
             {t("common.save")}
           </Button>
         </div>
+      </Modal>
+
+      {/* تفاصيل العميل */}
+      <Modal
+        open={Boolean(detail)}
+        onClose={() => setDetail(null)}
+        title={t("clients.detail")}
+        wide
+      >
+        {detailLoading || !detail?.client?.name ? (
+          <div className="flex justify-center py-10">
+            <Spinner size={26} />
+          </div>
+        ) : (
+          <div>
+            <div className="mb-4 flex flex-wrap items-start gap-3">
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-100 text-lg font-extrabold text-indigo-700">
+                {detail.client.name.slice(0, 1)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-extrabold text-slate-800">{detail.client.name}</h3>
+                <p className="text-sm text-slate-500">{detail.client.company || "—"}</p>
+              </div>
+              <Badge tone={statusTone(detail.client.status)}>
+                {statusLabel(detail.client.status)}
+              </Badge>
+            </div>
+
+            <div className="grid gap-2.5 rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm md:grid-cols-2">
+              <p>
+                <span className="font-bold text-slate-500">{t("common.email")}: </span>
+                <span dir="ltr">{detail.client.email || "—"}</span>
+              </p>
+              <p>
+                <span className="font-bold text-slate-500">{t("common.phone")}: </span>
+                <span dir="ltr">{detail.client.phone || "—"}</span>
+              </p>
+              <p>
+                <span className="font-bold text-slate-500">{t("common.country")}: </span>
+                {countryName(detail.client.country)}
+                {detail.client.city ? ` — ${detail.client.city}` : ""}
+              </p>
+              <p>
+                <span className="font-bold text-slate-500">{t("clients.category")}: </span>
+                {detail.client.category || "—"}
+              </p>
+              <p>
+                <span className="font-bold text-slate-500">{t("clients.score")}: </span>
+                {detail.client.score}/100
+              </p>
+              <p>
+                <span className="font-bold text-slate-500">{t("common.createdAt")}: </span>
+                {fmtDate(detail.client.createdAt)}
+              </p>
+              {detail.client.site && (
+                <p className="md:col-span-2">
+                  <span className="font-bold text-slate-500">{t("clients.site")}: </span>
+                  <a
+                    href={detail.client.site}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-indigo-600 hover:underline"
+                    dir="ltr"
+                  >
+                    {detail.client.site}
+                  </a>
+                </p>
+              )}
+              {detail.client.notes && (
+                <p className="md:col-span-2">
+                  <span className="font-bold text-slate-500">{t("clients.notesLabel")}: </span>
+                  {detail.client.notes}
+                </p>
+              )}
+            </div>
+
+            {(detail.client.weaknesses?.length ?? 0) > 0 && (
+              <div className="mt-4">
+                <p className="mb-1.5 text-xs font-extrabold text-slate-400">
+                  {t("clients.weaknesses")}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {detail.client.weaknesses.map((w: string) => (
+                    <Badge key={w} tone="rose">
+                      {w}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+            {(detail.client.suggestedServices?.length ?? 0) > 0 && (
+              <div className="mt-3">
+                <p className="mb-1.5 text-xs font-extrabold text-slate-400">
+                  {t("clients.suggested")}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {detail.client.suggestedServices.map((w: string) => (
+                    <Badge key={w} tone="indigo">
+                      {w}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div className="rounded-xl border border-slate-100 p-3.5">
+                <p className="mb-2 text-xs font-extrabold text-slate-400">
+                  {t("clients.linkedTasks")}
+                </p>
+                {detail.tasks.length === 0 ? (
+                  <p className="text-xs text-slate-400">{t("clients.noLinked")}</p>
+                ) : (
+                  <ul className="flex flex-col gap-1.5">
+                    {detail.tasks.map((task) => (
+                      <li key={task.id} className="flex items-center justify-between gap-2 text-sm">
+                        <span className="truncate text-slate-600">{task.title}</span>
+                        <Badge tone={statusTone(task.status)}>{task.status}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div className="rounded-xl border border-slate-100 p-3.5">
+                <p className="mb-2 text-xs font-extrabold text-slate-400">
+                  {t("clients.linkedApprovals")}
+                </p>
+                {detail.approvals.length === 0 ? (
+                  <p className="text-xs text-slate-400">{t("clients.noLinked")}</p>
+                ) : (
+                  <ul className="flex flex-col gap-1.5">
+                    {detail.approvals.map((a) => (
+                      <li key={a.id} className="flex items-center justify-between gap-2 text-sm">
+                        <span className="truncate text-slate-600">{a.subject ?? "—"}</span>
+                        <Badge tone={statusTone(a.status)}>{a.status}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </Modal>
 
       <ConfirmDialog

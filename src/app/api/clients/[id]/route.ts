@@ -1,9 +1,41 @@
 import { eq } from "drizzle-orm";
-import { clients, type NewClient } from "@/db/schema";
+import { approvals, clients, tasks, type NewClient } from "@/db/schema";
 import { getDb } from "@/lib/db";
 import { atRequestTime, bad, logActivity, ok, readJson } from "@/lib/api";
 
 type Ctx = { params: Promise<{ id: string }> };
+
+/** تفاصيل عميل: السجل + المهام والرسائل المرتبطة */
+export async function GET(_req: Request, ctx: Ctx) {
+  await atRequestTime();
+  try {
+    const { id } = await ctx.params;
+    const db = await getDb();
+    const clientId = Number(id);
+
+    const [client] = await db.select().from(clients).where(eq(clients.id, clientId));
+    if (!client) return bad("not found", 404);
+
+    const [linkedTasks, linkedApprovals] = await Promise.all([
+      db.select().from(tasks).where(eq(tasks.clientId, clientId)),
+      db
+        .select({
+          id: approvals.id,
+          subject: approvals.subject,
+          channel: approvals.channel,
+          status: approvals.status,
+          body: approvals.body,
+          createdAt: approvals.createdAt,
+        })
+        .from(approvals)
+        .where(eq(approvals.clientId, clientId)),
+    ]);
+
+    return ok({ client, tasks: linkedTasks, approvals: linkedApprovals });
+  } catch (e) {
+    return bad(e instanceof Error ? e.message : String(e), 500);
+  }
+}
 
 export async function PATCH(req: Request, ctx: Ctx) {
   await atRequestTime();

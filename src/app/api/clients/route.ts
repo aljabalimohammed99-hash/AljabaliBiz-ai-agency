@@ -1,7 +1,9 @@
+import { after } from "next/server";
 import { desc } from "drizzle-orm";
 import { clients, type NewClient } from "@/db/schema";
 import { getDb } from "@/lib/db";
 import { atRequestTime, bad, logActivity, ok, readJson } from "@/lib/api";
+import { dispatchEvent } from "@/lib/webhooks";
 
 export async function GET() {
   await atRequestTime();
@@ -43,6 +45,17 @@ export async function POST(req: Request) {
       .returning();
 
     await logActivity("client", `تمت إضافة عميل: ${name}`, `Client added: ${name}`);
+    after(() =>
+      dispatchEvent("lead.created", {
+        id: row.id,
+        name: row.name,
+        company: row.company,
+        email: row.email,
+        phone: row.phone,
+        country: row.country,
+        source: row.source,
+      }),
+    );
     return ok(row, 201);
   } catch (e) {
     return bad(e instanceof Error ? e.message : String(e), 500);
