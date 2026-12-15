@@ -20,7 +20,10 @@
 
 ### تكاملات / Integrations
 - **ويب هوك وارد:** `POST /api/webhooks/in/<TOKEN>` — أحداث `lead.created` (عربي/إنجليزي)، `ping`، `prospecting.run`
-- **ويب هوك صادر:** توقيع `X-Aljabiz-Signature = sha256=HMAC(secret, ts + "." + body)`
+- **ويب هوك صادر:** توقيع `X-Aljabiz-Signature = sha256=HMAC(secret, ts + "." + body)` —
+  يُرسل الأحداث **تلقائياً** بعد كل حدث: `lead.created`، `approval.decided`، `message.sent`، `prospecting.completed`
+- **إرسال بريد فعلي:** من صفحة الموافقات عبر Resend (HTTPS) أو Gmail SMTP — بعد الاعتماد فقط، وفشل الإرسال لا يغيّر الحالة
+- **Google Sheets:** زر `⇪ مزامنة Sheets` يضيف الصفوف الناقصة بوضع RAW (حساب خدمي من الإعدادات)
 - **Cron:** `/api/cron/prospecting` (04:00 UTC) و `/api/cron/agents` (05:30 UTC) — محمية بـ `CRON_SECRET`
 - **صحة النظام:** `GET /api/health` → `{"ok":true}`
 

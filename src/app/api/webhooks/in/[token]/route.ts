@@ -1,7 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { clients, webhooks } from "@/db/schema";
 import { getDb } from "@/lib/db";
+import { after } from "next/server";
 import { atRequestTime, bad, logActivity, ok, readJson } from "@/lib/api";
+import { dispatchEvent } from "@/lib/webhooks";
 import { runProspecting } from "@/lib/prospecting";
 
 type Ctx = { params: Promise<{ token: string }> };
@@ -85,12 +87,22 @@ export async function POST(req: Request, ctx: Ctx) {
         status: "new",
         score: 50,
       })
-      .returning({ id: clients.id });
+      .returning();
 
     await logActivity(
       "webhook",
       `استقبال عميل جديد عبر الويب هوك: ${row.id}`,
       `New lead received via inbound webhook: ${row.id}`,
+    );
+    after(() =>
+      dispatchEvent("lead.created", {
+        id: row.id,
+        name: row.name,
+        company: row.company,
+        email: row.email,
+        phone: row.phone,
+        source: "webhook",
+      }),
     );
     return ok({ ok: true, event, client_id: row.id, deduplicated: false }, 201);
   } catch (e) {
