@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "@/i18n/provider";
 
 /** يسجّل service worker ليعمل التطبيق دون اتصال ويُثبَّت على الشاشة */
@@ -26,17 +26,48 @@ interface BIPEvent extends Event {
 
 type Platform = "ios" | "android" | "desktop";
 
+interface Diag {
+  /** هل الصفحة داخل إطار (iframe)؟ المتصفح يمنع التثبيت من الإطارات */
+  frame: boolean;
+  sw: "active" | "pending" | "none" | "unknown";
+  manifest: boolean | null;
+}
+
 /**
  * زر «ثبّت التطبيق» — ظاهر دائماً (ما لم يكن مثبَّتاً مسبقاً):
- * 1) عند توفر beforeinstallprompt → يفتح نافذة التثبيت الرسمية
- * 2) وإلا → إرشادات الخطوات اليدوية حسب المنصة (iOS / Android / سطح المكتب)
+ * - متصفح يدعم التثبيت وصفحة مستقلة → نافذة التثبيت الرسمية مباشرة
+ * - داخل إطار معاينة أو بدون دعم رسمي → نافذة إرشادات + تشخيص + «فتح في تبويب جديد»
  */
 export function InstallPwaButton() {
   const { lang } = useI18n();
   const [deferred, setDeferred] = useState<BIPEvent | null>(null);
   const [installed, setInstalled] = useState(false);
-  const [showHelp, setShowHelp] = useState(false);
+  const [open, setOpen] = useState(false);
   const [platform, setPlatform] = useState<Platform>("desktop");
+  const [diag, setDiag] = useState<Diag>({ frame: false, sw: "unknown", manifest: null });
+
+  const diagnose = useCallback(async () => {
+    let frame = false;
+    try {
+      frame = window.self !== window.top;
+    } catch {
+      frame = true; // تعذّر الوصول لـ top ⇒ داخل إطار
+    }
+    let sw: Diag["sw"] = "none";
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      sw = reg?.active ? "active" : reg ? "pending" : "none";
+    } catch {
+      sw = "none";
+    }
+    let manifest: boolean | null = null;
+    try {
+      manifest = (await fetch("/manifest.json", { method: "HEAD" })).ok;
+    } catch {
+      manifest = false;
+    }
+    setDiag({ frame, sw, manifest });
+  }, []);
 
   useEffect(() => {
     const onPrompt = (e: Event) => {
@@ -58,12 +89,13 @@ export function InstallPwaButton() {
     setPlatform(ios ? "ios" : /android/i.test(ua) ? "android" : "desktop");
 
     if (window.matchMedia("(display-mode: standalone)").matches) setInstalled(true);
+    void diagnose();
 
     return () => {
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
     };
-  }, []);
+  }, [diagnose]);
 
   if (installed) return null;
 
@@ -105,57 +137,95 @@ export function InstallPwaButton() {
         ],
   };
 
-  if (showHelp) {
+  const installNow = async () => {
+    if (!deferred) return;
+    await deferred.prompt();
+    const choice = await deferred.userChoice;
+    if (choice.outcome === "accepted") setInstalled(true);
+    setDeferred(null);
+  };
+
+  const handleClick = () => {
+    if (deferred && !diag.frame) {
+      // مسار سهل: نافذة التثبيت الرسمية مباشرة
+      void installNow();
+    } else {
+      void diagnose().then(() => setOpen(true));
+    }
+  };
+
+  if (open) {
     return (
-      <div
-        role="dialog"
-        aria-label={ar ? "طريقة التثبيت" : "How to install"}
-        className="fixed bottom-4 z-50 mx-auto w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl"
-        style={{ insetInlineStart: "1rem", insetInlineEnd: "auto" }}
-      >
-        <p className="text-sm font-semibold text-slate-900">
-          {ar ? "تثبيت التطبيق على جهازك" : "Install the app on your device"}
-        </p>
-        <ol className="mt-2 list-decimal space-y-1 ps-5 text-xs leading-6 text-slate-600">
-          {steps[platform].map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ol>
-        <div className="mt-3 flex justify-end gap-2">
-          {!deferred && platform !== "ios" && (
+      <>
+        <div
+          role="dialog"
+          aria-label={ar ? "تثبيت التطبيق" : "Install app"}
+          className="fixed bottom-4 z-50 w-[min(26rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl"
+          style={{ insetInlineStart: "1rem", insetInlineEnd: "auto" }}
+        >
+          <p className="text-sm font-semibold text-slate-900">
+            {ar ? "تثبيت التطبيق على جهازك" : "Install the app on your device"}
+          </p>
+
+          {diag.frame && (
+            <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+              <p className="text-xs font-semibold text-amber-800">
+                {ar
+                  ? "⚠️ أنت داخل إطار معاينة — المتصفح يمنع التثبيت من الإطارات."
+                  : "⚠️ You are inside a preview iframe — browsers block installs from iframes."}
+              </p>
+              <button
+                onClick={() => window.open(window.location.href, "_blank", "noopener")}
+                className="mt-2 w-full rounded-lg bg-amber-600 px-3 py-2 text-xs font-bold text-white hover:bg-amber-700"
+              >
+                {ar ? "↗ افتح الصفحة في تبويب جديد ثم ثبّت" : "↗ Open in a new tab, then install"}
+              </button>
+            </div>
+          )}
+
+          {!diag.frame && (
+            <ol className="mt-2 list-decimal space-y-1 ps-5 text-xs leading-6 text-slate-600">
+              {steps[platform].map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ol>
+          )}
+
+          <p
+            dir="ltr"
+            className="mt-3 rounded-lg bg-slate-100 px-2 py-1.5 font-mono text-[10px] text-slate-500"
+          >
+            SW: {diag.sw} · manifest: {diag.manifest === null ? "?" : diag.manifest ? "✓" : "✗"} ·
+            frame: {diag.frame ? "yes" : "no"} · mode: browser
+          </p>
+
+          <div className="mt-3 flex flex-wrap justify-end gap-2">
+            {deferred && (
+              <button
+                onClick={() => void installNow()}
+                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
+              >
+                {ar ? "تثبيت الآن (رسمي)" : "Install now (native)"}
+              </button>
+            )}
             <button
-              onClick={() => setShowHelp(false)}
+              onClick={() => setOpen(false)}
               className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
             >
-              {ar ? "جاهز" : "Got it"}
+              {ar ? "إغلاق" : "Close"}
             </button>
-          )}
-          <button
-            onClick={async () => {
-              if (deferred) {
-                await deferred.prompt();
-                await deferred.userChoice;
-                setDeferred(null);
-                setShowHelp(false);
-              } else {
-                setShowHelp(false);
-              }
-            }}
-            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
-          >
-            {deferred ? (ar ? "تثبيت الآن" : "Install now") : ar ? "إغلاق" : "Close"}
-          </button>
+          </div>
         </div>
-      </div>
+        {diag.frame && (
+          <div className="fixed inset-0 z-40 bg-slate-900/20" onClick={() => setOpen(false)} />
+        )}
+      </>
     );
   }
 
   return (
     <button
-      onClick={() => {
-        if (deferred) void deferred.prompt();
-        else setShowHelp(true);
-      }}
+      onClick={handleClick}
       className="fixed bottom-4 z-50 inline-flex items-center gap-2 rounded-full bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-2xl hover:bg-slate-700 active:scale-95"
       style={{ insetInlineStart: "1rem", insetInlineEnd: "auto" }}
     >
