@@ -142,12 +142,11 @@ export function InstallPwaButton() {
   };
 
   const handleClick = () => {
-    if (deferred && !diag.frame) {
-      // مسار سهل: نافذة التثبيت الرسمية مباشرة
-      void installNow();
-    } else {
-      void diagnose().then(() => setOpen(true));
-    }
+    // نفتح النافذة دائماً أولاً — ضمان رد بصري حتى لو باءت النافذة الرسمية بالصمت
+    void diagnose().then(() => {
+      setOpen(true);
+      if (deferred && !diag.frame) void installNow();
+    });
   };
 
   if (open) {
@@ -162,6 +161,13 @@ export function InstallPwaButton() {
           <p className="text-sm font-semibold text-slate-900">
             {ar ? "تثبيت التطبيق على جهازك" : "Install the app on your device"}
           </p>
+          {deferred && !diag.frame && (
+            <p className="mt-1 text-xs text-slate-600">
+              {ar
+                ? "قد تظهر نافذة المتصفح الرسمية (شريط في أسفل الشاشة). إن لم تظهر — اتبع الخطوات أدناه."
+                : "The browser's native prompt may appear (bar at the bottom). If it doesn't — follow the steps below."}
+            </p>
+          )}
 
           {diag.frame && (
             <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
