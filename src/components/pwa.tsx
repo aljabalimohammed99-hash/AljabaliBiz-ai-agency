@@ -220,6 +220,11 @@ export function InstallPwaButton() {
                   </p>
                 </div>
               )}
+              <p className="mt-2 text-[11px] leading-5 text-amber-700">
+                {ar
+                  ? "💡 ملاحظة: التثبيت يعمل على الروابط العامة فقط (مثل بعد النشر على Vercel) — داخل معاينة Arena استخدم المنصة مباشرة بدون تثبيت."
+                  : "💡 Note: installs only work on public URLs (e.g. after deploying to Vercel) — inside Arena's preview, use the platform directly without installing."}
+              </p>
             </div>
           )}
 
