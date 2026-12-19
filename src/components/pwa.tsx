@@ -7,14 +7,10 @@ import { useI18n } from "@/i18n/provider";
 export function PwaRegister() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
-    // في الإنتاج نسجّل فوراً (مهم لإطلاق حدث التثبيت)؛ في التطوير نتأخر قليلاً حتى لا يتعارض مع HMR
-    const delay = process.env.NODE_ENV === "production" ? 0 : 1500;
-    const timer = window.setTimeout(() => {
-      navigator.serviceWorker.register("/sw.js").catch(() => {
-        /* التسجيل اختياري — لا نعطل التطبيق عند الفشل */
-      });
-    }, delay);
-    return () => window.clearTimeout(timer);
+    // نسجّل فوراً: كلما سجّل مبكراً أصبح التطبيق قابلاً للتثبيت أسرع
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      /* التسجيل اختياري — لا نعطل التطبيق عند الفشل */
+    });
   }, []);
   return null;
 }
@@ -200,7 +196,7 @@ export function InstallPwaButton() {
           </p>
 
           <div className="mt-3 flex flex-wrap justify-end gap-2">
-            {deferred && (
+            {deferred && !diag.frame && (
               <button
                 onClick={() => void installNow()}
                 className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
