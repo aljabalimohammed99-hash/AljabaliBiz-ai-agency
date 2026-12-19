@@ -41,6 +41,7 @@ export function InstallPwaButton() {
   const [open, setOpen] = useState(false);
   const [platform, setPlatform] = useState<Platform>("desktop");
   const [diag, setDiag] = useState<Diag>({ frame: false, sw: "unknown", manifest: null });
+  const [copied, setCopied] = useState(false);
 
   const diagnose = useCallback(async () => {
     let frame = false;
@@ -184,6 +185,40 @@ export function InstallPwaButton() {
               >
                 {ar ? "↗ افتح الصفحة في تبويب جديد ثم ثبّت" : "↗ Open in a new tab, then install"}
               </a>
+              {typeof window !== "undefined" && (
+                <div className="mt-2">
+                  <p className="text-[11px] font-semibold text-amber-800">
+                    {ar
+                      ? "لم يفتح التبويب؟ انسخ الرابط وافتحه يدوياً:"
+                      : "Tab didn't open? Copy the link and open it manually:"}
+                  </p>
+                  <div
+                    dir="ltr"
+                    className="mt-1 select-all overflow-x-auto whitespace-nowrap rounded-lg bg-white px-2 py-1.5 font-mono text-[10px] text-slate-600"
+                  >
+                    {window.location.origin}
+                  </div>
+                  <button
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(window.location.origin);
+                        setCopied(true);
+                        window.setTimeout(() => setCopied(false), 2000);
+                      } catch {
+                        /* حدّ النسخ غير متاح — الرابط محدد أصلاً للنسخ اليدوي */
+                      }
+                    }}
+                    className="mt-1.5 w-full rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-200"
+                  >
+                    {copied ? (ar ? "✓ تم النسخ" : "✓ Copied") : ar ? "📋 نسخ الرابط" : "📋 Copy link"}
+                  </button>
+                  <p className="mt-1.5 text-[11px] leading-5 text-amber-800">
+                    {ar
+                      ? "← ثم افتح تبويباً جديداً في Chrome والصق الرابط، واضغط زر التثبيت هناك."
+                      : "← Then open a new Chrome tab, paste it, and tap the install button there."}
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
