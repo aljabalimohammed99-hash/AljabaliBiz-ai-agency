@@ -1,18 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "@/i18n/provider";
 
 /** يسجّل service worker ليعمل التطبيق دون اتصال ويُثبَّت على الشاشة */
 export function PwaRegister() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
-    // بعد تحميل الصفحة بقليل — لا يتعارض مع HMR في التطوير
+    // في الإنتاج نسجّل فوراً (مهم لإطلاق حدث التثبيت)؛ في التطوير نتأخر قليلاً حتى لا يتعارض مع HMR
+    const delay = process.env.NODE_ENV === "production" ? 0 : 1500;
     const timer = window.setTimeout(() => {
       navigator.serviceWorker.register("/sw.js").catch(() => {
         /* التسجيل اختياري — لا نعطل التطبيق عند الفشل */
       });
-    }, 1500);
+    }, delay);
     return () => window.clearTimeout(timer);
   }, []);
   return null;
@@ -23,13 +24,50 @@ interface BIPEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-/** زر «ثبّت التطبيق»: Chrome/Android وmacOS عبر beforeinstallprompt، وiOS عبر إرشيد الإضافة */
+type Platform = "ios" | "android" | "desktop";
+
+interface Diag {
+  /** هل الصفحة داخل إطار (iframe)؟ المتصفح يمنع التثبيت من الإطارات */
+  frame: boolean;
+  sw: "active" | "pending" | "none" | "unknown";
+  manifest: boolean | null;
+}
+
+/**
+ * زر «ثبّت التطبيق» — ظاهر دائماً (ما لم يكن مثبَّتاً مسبقاً):
+ * - متصفح يدعم التثبيت وصفحة مستقلة → نافذة التثبيت الرسمية مباشرة
+ * - داخل إطار معاينة أو بدون دعم رسمي → نافذة إرشادات + تشخيص + «فتح في تبويب جديد»
+ */
 export function InstallPwaButton() {
   const { lang } = useI18n();
   const [deferred, setDeferred] = useState<BIPEvent | null>(null);
   const [installed, setInstalled] = useState(false);
-  const [showIosHelp, setShowIosHelp] = useState(false);
-  const [isIos, setIsIos] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [platform, setPlatform] = useState<Platform>("desktop");
+  const [diag, setDiag] = useState<Diag>({ frame: false, sw: "unknown", manifest: null });
+
+  const diagnose = useCallback(async () => {
+    let frame = false;
+    try {
+      frame = window.self !== window.top;
+    } catch {
+      frame = true; // تعذّر الوصول لـ top ⇒ داخل إطار
+    }
+    let sw: Diag["sw"] = "none";
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      sw = reg?.active ? "active" : reg ? "pending" : "none";
+    } catch {
+      sw = "none";
+    }
+    let manifest: boolean | null = null;
+    try {
+      manifest = (await fetch("/manifest.json", { method: "HEAD" })).ok;
+    } catch {
+      manifest = false;
+    }
+    setDiag({ frame, sw, manifest });
+  }, []);
 
   useEffect(() => {
     const onPrompt = (e: Event) => {
@@ -43,65 +81,151 @@ export function InstallPwaButton() {
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
 
-    // iOS Safari لا يدعم beforeinstallprompt — نعرض إرشيد «مشاركة»
     const ua = window.navigator.userAgent;
     const ios =
       /iphone|ipad|ipod/i.test(ua) &&
       !/crios|fxios|edg/i.test(ua) &&
       typeof (window.navigator as unknown as { standalone?: boolean }).standalone === "undefined";
-    setIsIos(ios);
+    setPlatform(ios ? "ios" : /android/i.test(ua) ? "android" : "desktop");
 
-    // مثبَّت مسبقاً؟ (Chrome: display-mode standalone)
     if (window.matchMedia("(display-mode: standalone)").matches) setInstalled(true);
+    void diagnose();
 
     return () => {
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
     };
-  }, []);
+  }, [diagnose]);
 
-  if (installed || (!deferred && !isIos)) return null;
+  if (installed) return null;
 
   const ar = lang !== "en";
 
-  if (showIosHelp) {
+  const steps: Record<Platform, string[]> = {
+    ios: ar
+      ? [
+          "اضغط زر «مشاركة» في شريط Safari السفلي",
+          "اختر «إضافة إلى الشاشة الرئيسية»",
+          "اضغط «إضافة» — سيظهر الشعار بين تطبيقاتك",
+        ]
+      : [
+          "Tap the Share button in the Safari toolbar",
+          "Choose “Add to Home Screen”",
+          "Tap “Add” — the icon appears on your home screen",
+        ],
+    android: ar
+      ? [
+          "افتح قائمة المتصفح (⋮) أعلى الشاشة",
+          "اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»",
+          "اضغط «تثبيت» — يعمل بملء الشاشة بدون شريط المتصفح",
+        ]
+      : [
+          "Open the browser menu (⋮) at the top",
+          "Choose “Install app” or “Add to Home screen”",
+          "Tap “Install” — it runs full-screen without the browser bar",
+        ],
+    desktop: ar
+      ? [
+          "افتح قائمة المتصفح (⋮) أعلى الشاشة",
+          "اختر «تثبيت AljabaliBiz…» / «Install app»",
+          "سيُثبَّت كنافذة مستقلة في حاسوبك",
+        ]
+      : [
+          "Open the browser menu (⋮) at the top",
+          "Choose “Install AljabaliBiz…” / “Install app”",
+          "It installs as a standalone window on your computer",
+        ],
+  };
+
+  const installNow = async () => {
+    if (!deferred) return;
+    await deferred.prompt();
+    const choice = await deferred.userChoice;
+    if (choice.outcome === "accepted") setInstalled(true);
+    setDeferred(null);
+  };
+
+  const handleClick = () => {
+    if (deferred && !diag.frame) {
+      // مسار سهل: نافذة التثبيت الرسمية مباشرة
+      void installNow();
+    } else {
+      void diagnose().then(() => setOpen(true));
+    }
+  };
+
+  if (open) {
     return (
-      <div
-        role="dialog"
-        aria-label={ar ? "طريقة التثبيت" : "How to install"}
-        className="fixed bottom-4 inset-x-4 z-50 mx-auto max-w-sm rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl sm:inset-x-auto sm:right-4"
-      >
-        <p className="text-sm font-semibold text-slate-900">
-          {ar ? "تثبيت على iPhone / iPad" : "Install on iPhone / iPad"}
-        </p>
-        <ol className="mt-2 list-decimal space-y-1 pe-4 text-xs leading-6 text-slate-600" dir={ar ? "rtl" : "ltr"}>
-          <li>{ar ? "اضغط زر «مشاركة» في شريط المتصفح" : "Tap the Share button in the Safari toolbar"}</li>
-          <li>{ar ? "اختر «إضافة إلى الشاشة الرئيسية»" : "Choose “Add to Home Screen”"}</li>
-          <li>{ar ? "اضغط «إضافة»" : "Tap “Add”"}</li>
-        </ol>
-        <div className="mt-3 flex justify-end gap-2">
-          <button
-            onClick={() => setShowIosHelp(false)}
-            className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+      <>
+        <div
+          role="dialog"
+          aria-label={ar ? "تثبيت التطبيق" : "Install app"}
+          className="fixed bottom-4 z-50 w-[min(26rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl"
+          style={{ insetInlineStart: "1rem", insetInlineEnd: "auto" }}
+        >
+          <p className="text-sm font-semibold text-slate-900">
+            {ar ? "تثبيت التطبيق على جهازك" : "Install the app on your device"}
+          </p>
+
+          {diag.frame && (
+            <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+              <p className="text-xs font-semibold text-amber-800">
+                {ar
+                  ? "⚠️ أنت داخل إطار معاينة — المتصفح يمنع التثبيت من الإطارات."
+                  : "⚠️ You are inside a preview iframe — browsers block installs from iframes."}
+              </p>
+              <button
+                onClick={() => window.open(window.location.href, "_blank", "noopener")}
+                className="mt-2 w-full rounded-lg bg-amber-600 px-3 py-2 text-xs font-bold text-white hover:bg-amber-700"
+              >
+                {ar ? "↗ افتح الصفحة في تبويب جديد ثم ثبّت" : "↗ Open in a new tab, then install"}
+              </button>
+            </div>
+          )}
+
+          {!diag.frame && (
+            <ol className="mt-2 list-decimal space-y-1 ps-5 text-xs leading-6 text-slate-600">
+              {steps[platform].map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ol>
+          )}
+
+          <p
+            dir="ltr"
+            className="mt-3 rounded-lg bg-slate-100 px-2 py-1.5 font-mono text-[10px] text-slate-500"
           >
-            {ar ? "لاحقاً" : "Later"}
-          </button>
+            SW: {diag.sw} · manifest: {diag.manifest === null ? "?" : diag.manifest ? "✓" : "✗"} ·
+            frame: {diag.frame ? "yes" : "no"} · mode: browser
+          </p>
+
+          <div className="mt-3 flex flex-wrap justify-end gap-2">
+            {deferred && (
+              <button
+                onClick={() => void installNow()}
+                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
+              >
+                {ar ? "تثبيت الآن (رسمي)" : "Install now (native)"}
+              </button>
+            )}
+            <button
+              onClick={() => setOpen(false)}
+              className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+            >
+              {ar ? "إغلاق" : "Close"}
+            </button>
+          </div>
         </div>
-      </div>
+        {diag.frame && (
+          <div className="fixed inset-0 z-40 bg-slate-900/20" onClick={() => setOpen(false)} />
+        )}
+      </>
     );
   }
 
   return (
     <button
-      onClick={async () => {
-        if (deferred) {
-          await deferred.prompt();
-          await deferred.userChoice;
-          setDeferred(null);
-        } else {
-          setShowIosHelp(true);
-        }
-      }}
+      onClick={handleClick}
       className="fixed bottom-4 z-50 inline-flex items-center gap-2 rounded-full bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-2xl hover:bg-slate-700 active:scale-95"
       style={{ insetInlineStart: "1rem", insetInlineEnd: "auto" }}
     >
