@@ -174,22 +174,22 @@ export function InstallPwaButton() {
                   ? "⚠️ أنت داخل إطار معاينة — المتصفح يمنع التثبيت من الإطارات."
                   : "⚠️ You are inside a preview iframe — browsers block installs from iframes."}
               </p>
-              <button
-                onClick={() => window.open(window.location.href, "_blank", "noopener")}
-                className="mt-2 w-full rounded-lg bg-amber-600 px-3 py-2 text-xs font-bold text-white hover:bg-amber-700"
+              <a
+                href={typeof window !== "undefined" ? window.location.href : "/"}
+                target="_blank"
+                rel="noopener"
+                className="mt-2 block w-full rounded-lg bg-amber-600 px-3 py-2 text-center text-xs font-bold text-white hover:bg-amber-700"
               >
                 {ar ? "↗ افتح الصفحة في تبويب جديد ثم ثبّت" : "↗ Open in a new tab, then install"}
-              </button>
+              </a>
             </div>
           )}
 
-          {!diag.frame && (
-            <ol className="mt-2 list-decimal space-y-1 ps-5 text-xs leading-6 text-slate-600">
-              {steps[platform].map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ol>
-          )}
+          <ol className="mt-2 list-decimal space-y-1 ps-5 text-xs leading-6 text-slate-600">
+            {steps[platform].map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ol>
 
           <p
             dir="ltr"
