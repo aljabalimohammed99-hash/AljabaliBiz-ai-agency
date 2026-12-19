@@ -7,14 +7,10 @@ import { useI18n } from "@/i18n/provider";
 export function PwaRegister() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
-    // في الإنتاج نسجّل فوراً (مهم لإطلاق حدث التثبيت)؛ في التطوير نتأخر قليلاً حتى لا يتعارض مع HMR
-    const delay = process.env.NODE_ENV === "production" ? 0 : 1500;
-    const timer = window.setTimeout(() => {
-      navigator.serviceWorker.register("/sw.js").catch(() => {
-        /* التسجيل اختياري — لا نعطل التطبيق عند الفشل */
-      });
-    }, delay);
-    return () => window.clearTimeout(timer);
+    // نسجّل فوراً: كلما سجّل مبكراً أصبح التطبيق قابلاً للتثبيت أسرع
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      /* التسجيل اختياري — لا نعطل التطبيق عند الفشل */
+    });
   }, []);
   return null;
 }
@@ -45,6 +41,7 @@ export function InstallPwaButton() {
   const [open, setOpen] = useState(false);
   const [platform, setPlatform] = useState<Platform>("desktop");
   const [diag, setDiag] = useState<Diag>({ frame: false, sw: "unknown", manifest: null });
+  const [copied, setCopied] = useState(false);
 
   const diagnose = useCallback(async () => {
     let frame = false;
@@ -146,12 +143,11 @@ export function InstallPwaButton() {
   };
 
   const handleClick = () => {
-    if (deferred && !diag.frame) {
-      // مسار سهل: نافذة التثبيت الرسمية مباشرة
-      void installNow();
-    } else {
-      void diagnose().then(() => setOpen(true));
-    }
+    // نفتح النافذة دائماً أولاً — ضمان رد بصري حتى لو باءت النافذة الرسمية بالصمت
+    void diagnose().then(() => {
+      setOpen(true);
+      if (deferred && !diag.frame) void installNow();
+    });
   };
 
   if (open) {
@@ -166,6 +162,13 @@ export function InstallPwaButton() {
           <p className="text-sm font-semibold text-slate-900">
             {ar ? "تثبيت التطبيق على جهازك" : "Install the app on your device"}
           </p>
+          {deferred && !diag.frame && (
+            <p className="mt-1 text-xs text-slate-600">
+              {ar
+                ? "قد تظهر نافذة المتصفح الرسمية (شريط في أسفل الشاشة). إن لم تظهر — اتبع الخطوات أدناه."
+                : "The browser's native prompt may appear (bar at the bottom). If it doesn't — follow the steps below."}
+            </p>
+          )}
 
           {diag.frame && (
             <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
@@ -174,22 +177,56 @@ export function InstallPwaButton() {
                   ? "⚠️ أنت داخل إطار معاينة — المتصفح يمنع التثبيت من الإطارات."
                   : "⚠️ You are inside a preview iframe — browsers block installs from iframes."}
               </p>
-              <button
-                onClick={() => window.open(window.location.href, "_blank", "noopener")}
-                className="mt-2 w-full rounded-lg bg-amber-600 px-3 py-2 text-xs font-bold text-white hover:bg-amber-700"
+              <a
+                href={typeof window !== "undefined" ? window.location.href : "/"}
+                target="_blank"
+                rel="noopener"
+                className="mt-2 block w-full rounded-lg bg-amber-600 px-3 py-2 text-center text-xs font-bold text-white hover:bg-amber-700"
               >
                 {ar ? "↗ افتح الصفحة في تبويب جديد ثم ثبّت" : "↗ Open in a new tab, then install"}
-              </button>
+              </a>
+              {typeof window !== "undefined" && (
+                <div className="mt-2">
+                  <p className="text-[11px] font-semibold text-amber-800">
+                    {ar
+                      ? "لم يفتح التبويب؟ انسخ الرابط وافتحه يدوياً:"
+                      : "Tab didn't open? Copy the link and open it manually:"}
+                  </p>
+                  <div
+                    dir="ltr"
+                    className="mt-1 select-all overflow-x-auto whitespace-nowrap rounded-lg bg-white px-2 py-1.5 font-mono text-[10px] text-slate-600"
+                  >
+                    {window.location.origin}
+                  </div>
+                  <button
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(window.location.origin);
+                        setCopied(true);
+                        window.setTimeout(() => setCopied(false), 2000);
+                      } catch {
+                        /* حدّ النسخ غير متاح — الرابط محدد أصلاً للنسخ اليدوي */
+                      }
+                    }}
+                    className="mt-1.5 w-full rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-200"
+                  >
+                    {copied ? (ar ? "✓ تم النسخ" : "✓ Copied") : ar ? "📋 نسخ الرابط" : "📋 Copy link"}
+                  </button>
+                  <p className="mt-1.5 text-[11px] leading-5 text-amber-800">
+                    {ar
+                      ? "← ثم افتح تبويباً جديداً في Chrome والصق الرابط، واضغط زر التثبيت هناك."
+                      : "← Then open a new Chrome tab, paste it, and tap the install button there."}
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
-          {!diag.frame && (
-            <ol className="mt-2 list-decimal space-y-1 ps-5 text-xs leading-6 text-slate-600">
-              {steps[platform].map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ol>
-          )}
+          <ol className="mt-2 list-decimal space-y-1 ps-5 text-xs leading-6 text-slate-600">
+            {steps[platform].map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ol>
 
           <p
             dir="ltr"
@@ -200,7 +237,7 @@ export function InstallPwaButton() {
           </p>
 
           <div className="mt-3 flex flex-wrap justify-end gap-2">
-            {deferred && (
+            {deferred && !diag.frame && (
               <button
                 onClick={() => void installNow()}
                 className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
