@@ -196,12 +196,13 @@ export function InstallPwaButton() {
                     dir="ltr"
                     className="mt-1 select-all overflow-x-auto whitespace-nowrap rounded-lg bg-white px-2 py-1.5 font-mono text-[10px] text-slate-600"
                   >
-                    {window.location.origin}
+                    {window.location.href}
                   </div>
                   <button
                     onClick={async () => {
                       try {
-                        await navigator.clipboard.writeText(window.location.origin);
+                        // الرابط الكامل مع رمز الجلسة — بدونه يعيد الخادم 403
+                        await navigator.clipboard.writeText(window.location.href);
                         setCopied(true);
                         window.setTimeout(() => setCopied(false), 2000);
                       } catch {
